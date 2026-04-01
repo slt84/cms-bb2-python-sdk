@@ -15,8 +15,6 @@ MOCK_BB_CONFIG = {
     "version": "2",
 }
 
-EXPECTED_STATIC_KEYS = {"X-BLUEBUTTON-SDK", "X-BLUEBUTTON-SDK-VERSION"}
-
 
 class MockResponse:
     def __init__(self, json_data, status_code):
@@ -38,18 +36,6 @@ class MockSession:
     def get(self, *args, **kwargs):
         self.captured_headers = dict(kwargs.get("headers", {}))
         return MockResponse({"resourceType": "Patient", "id": "-20140000010000"}, 200)
-
-
-class MockResponseWithRaiseForStatus:
-    def __init__(self, json_data, status_code):
-        self.json_data = json_data
-        self.status_code = status_code
-
-    def json(self):
-        return self.json_data
-
-    def raise_for_status(self):
-        pass
 
 
 def generate_mock_config(token_value):
