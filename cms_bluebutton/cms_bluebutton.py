@@ -101,20 +101,16 @@ class BlueButton:
             self.retry_config["status_forcelist"] = retrycfg.get("status_forcelist", [500, 502, 503, 504])
 
     def get_patient_data(self, config):
-        config["url"] = FHIR_RESOURCE_TYPE["Patient"]
-        return fhir_request(self, config)
+        return fhir_request(self, {**config, "url": FHIR_RESOURCE_TYPE["Patient"]})
 
     def get_coverage_data(self, config):
-        config["url"] = FHIR_RESOURCE_TYPE["Coverage"]
-        return fhir_request(self, config)
+        return fhir_request(self, {**config, "url": FHIR_RESOURCE_TYPE["Coverage"]})
 
     def get_explaination_of_benefit_data(self, config):
-        config["url"] = FHIR_RESOURCE_TYPE["ExplanationOfBenefit"]
-        return fhir_request(self, config)
+        return fhir_request(self, {**config, "url": FHIR_RESOURCE_TYPE["ExplanationOfBenefit"]})
 
     def get_profile_data(self, config):
-        config["url"] = FHIR_RESOURCE_TYPE["Profile"]
-        return fhir_request(self, config)
+        return fhir_request(self, {**config, "url": FHIR_RESOURCE_TYPE["Profile"]})
 
     def extract_page_nav_url(self, data, relation):
         if data and data['resourceType'] == "Bundle" and data['type'] == "searchset" and data['link']:
@@ -132,10 +128,10 @@ class BlueButton:
         page_url = self.extract_next_page_url(bundle)
         auth_token = config["auth_token"]
         while page_url:
-            config["url"] = page_url
-            next_page = fhir_request(self, config)
+            next_page = fhir_request(self, {**config, "url": page_url})
             bundle = next_page['response'].json()
             auth_token = next_page["auth_token"]
+            config = {**config, "auth_token": auth_token}  # propagate refreshed token
             pages.append(bundle)
             page_url = self.extract_next_page_url(bundle)
         return {"auth_token": auth_token, "pages": pages}
