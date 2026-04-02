@@ -143,7 +143,7 @@ def get_authorization_token(bb, auth_data, callback_code, callback_state):
 
 def _do_post(data, bb, auth):
     mp_encoder = MultipartEncoder(data)
-    headers = SDK_HEADERS
+    headers = {**SDK_HEADERS}
     headers["content-type"] = mp_encoder.content_type
 
     return requests.post(

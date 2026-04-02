@@ -4,6 +4,7 @@ import requests_mock
 from urllib.parse import urlparse, parse_qs
 
 from cms_bluebutton import BlueButton, AuthorizationToken
+from cms_bluebutton.constants import SDK_HEADERS
 from .fixtures.token_response import TOKEN_RESPONSE, REFRESH_TOKEN_RESPONSE
 
 
@@ -172,3 +173,44 @@ def test_refresh_access_token():
         assert auth_token_new.expires_in == REFRESH_TOKEN_RESPONSE.get("expires_in")
         assert auth_token.access_token != auth_token_new.access_token
         assert auth_token.refresh_token != auth_token_new.refresh_token
+
+
+def test_do_post_does_not_mutate_sdk_headers():
+    """_do_post must not mutate the global SDK_HEADERS to prevent
+    cross-tenant content-type header leakage."""
+    original_headers = dict(SDK_HEADERS)
+    bb = BlueButton(BB2_CONFIG_V2)
+    auth_data = bb.generate_auth_data()
+
+    with requests_mock.Mocker() as mock:
+        mock.post(bb.auth_token_url, json=TOKEN_RESPONSE)
+        bb.get_authorization_token(
+            auth_data, "code-xxx", auth_data.get("state")
+        )
+
+    assert SDK_HEADERS == original_headers
+    assert "content-type" not in SDK_HEADERS
+
+
+def test_auth_token_post_headers_isolated_across_calls():
+    """Consecutive auth token requests must not leak headers between
+    callers via the shared SDK_HEADERS global."""
+    original_headers = dict(SDK_HEADERS)
+    bb = BlueButton(BB2_CONFIG_V2)
+
+    auth_data_a = bb.generate_auth_data()
+    with requests_mock.Mocker() as mock:
+        mock.post(bb.auth_token_url, json=TOKEN_RESPONSE)
+        bb.get_authorization_token(
+            auth_data_a, "code-aaa", auth_data_a.get("state")
+        )
+    assert SDK_HEADERS == original_headers
+
+    auth_data_b = bb.generate_auth_data()
+    with requests_mock.Mocker() as mock:
+        mock.post(bb.auth_token_url, json=TOKEN_RESPONSE)
+        bb.get_authorization_token(
+            auth_data_b, "code-bbb", auth_data_b.get("state")
+        )
+    assert SDK_HEADERS == original_headers
+    assert "content-type" not in SDK_HEADERS

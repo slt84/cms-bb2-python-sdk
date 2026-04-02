@@ -6,6 +6,7 @@ from unittest import mock
 from urllib.parse import urlparse, parse_qs
 
 from cms_bluebutton import AuthorizationToken, BlueButton
+from cms_bluebutton.constants import SDK_HEADERS
 
 
 MOCK_BB_CONFIG = {
@@ -287,3 +288,33 @@ class TestAPI(unittest.TestCase):
         self.assertIsNotNone(response["auth_token"])
         self.assertEqual(response["response"].status_code, 404)
         self.assertEqual(get_request_mock.call_count, 1)
+
+    @mock.patch("requests.Session", side_effect=success_fhir_patient_request_mock)
+    def test_fhir_request_does_not_mutate_sdk_headers(self, get_request_mock):
+        """SDK_HEADERS must not be mutated by fhir_request to prevent
+        cross-tenant credential leakage when multiple callers share the
+        same process."""
+        original_headers = dict(SDK_HEADERS)
+        bb = BlueButton(config=MOCK_BB_CONFIG)
+        config = generate_mock_config()
+        bb.get_patient_data(config)
+        self.assertEqual(SDK_HEADERS, original_headers)
+        self.assertNotIn("Authorization", SDK_HEADERS)
+
+    @mock.patch("requests.Session", side_effect=success_fhir_patient_request_mock)
+    def test_fhir_request_headers_isolated_across_calls(self, get_request_mock):
+        """Consecutive FHIR requests with different tokens must not leak
+        credentials between callers."""
+        original_headers = dict(SDK_HEADERS)
+        bb = BlueButton(config=MOCK_BB_CONFIG)
+
+        config_a = generate_mock_config()
+        config_a["auth_token"].access_token = "token_tenant_A"
+        bb.get_patient_data(config_a)
+        self.assertEqual(SDK_HEADERS, original_headers)
+
+        config_b = generate_mock_config()
+        config_b["auth_token"].access_token = "token_tenant_B"
+        bb.get_patient_data(config_b)
+        self.assertEqual(SDK_HEADERS, original_headers)
+        self.assertNotIn("Authorization", SDK_HEADERS)
