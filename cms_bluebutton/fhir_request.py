@@ -18,7 +18,7 @@ def fhir_request(bb, config):
     else:
         full_url = "{}/v{}/{}".format(bb.base_url, bb.version, config["url"])
 
-    headers = SDK_HEADERS
+    headers = {**SDK_HEADERS}
     headers["Authorization"] = "Bearer " + auth_token.access_token
 
     adapter = HTTPAdapter()
