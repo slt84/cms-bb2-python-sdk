@@ -6,6 +6,7 @@ from unittest import mock
 from urllib.parse import urlparse, parse_qs
 
 from cms_bluebutton import AuthorizationToken, BlueButton
+from cms_bluebutton.constants import SDK_HEADERS
 
 
 MOCK_BB_CONFIG = {
@@ -287,3 +288,35 @@ class TestAPI(unittest.TestCase):
         self.assertIsNotNone(response["auth_token"])
         self.assertEqual(response["response"].status_code, 404)
         self.assertEqual(get_request_mock.call_count, 1)
+
+    @mock.patch("requests.Session", side_effect=success_fhir_patient_request_mock)
+    def test_sdk_headers_not_mutated_by_fhir_request(self, get_request_mock):
+        """SDK_HEADERS must not be mutated by fhir_request.
+
+        A previous bug caused fhir_request() to write per-request
+        Authorization headers directly into the shared SDK_HEADERS dict.
+        In multi-threaded deployments this could leak one tenant's
+        Bearer token into another tenant's request.
+        """
+        original_headers = dict(SDK_HEADERS)
+        bb = BlueButton(config=MOCK_BB_CONFIG)
+        config = generate_mock_config()
+        bb.get_patient_data(config)
+        self.assertEqual(SDK_HEADERS, original_headers)
+        self.assertNotIn("Authorization", SDK_HEADERS)
+
+    @mock.patch("requests.Session", side_effect=success_fhir_patient_request_mock)
+    def test_sdk_headers_isolated_across_requests(self, get_request_mock):
+        """Consecutive requests must not share header state."""
+        original_headers = dict(SDK_HEADERS)
+        bb = BlueButton(config=MOCK_BB_CONFIG)
+
+        config_a = generate_mock_config()
+        config_a["auth_token"].access_token = "token_tenant_a"
+        bb.get_patient_data(config_a)
+        self.assertEqual(SDK_HEADERS, original_headers)
+
+        config_b = generate_mock_config()
+        config_b["auth_token"].access_token = "token_tenant_b"
+        bb.get_patient_data(config_b)
+        self.assertEqual(SDK_HEADERS, original_headers)

@@ -4,6 +4,7 @@ import requests_mock
 from urllib.parse import urlparse, parse_qs
 
 from cms_bluebutton import BlueButton, AuthorizationToken
+from cms_bluebutton.constants import SDK_HEADERS
 from .fixtures.token_response import TOKEN_RESPONSE, REFRESH_TOKEN_RESPONSE
 
 
@@ -172,3 +173,44 @@ def test_refresh_access_token():
         assert auth_token_new.expires_in == REFRESH_TOKEN_RESPONSE.get("expires_in")
         assert auth_token.access_token != auth_token_new.access_token
         assert auth_token.refresh_token != auth_token_new.refresh_token
+
+
+def test_sdk_headers_not_mutated_by_token_exchange():
+    """SDK_HEADERS must not be mutated by _do_post during token exchange.
+
+    A previous bug caused _do_post() to write per-request content-type
+    headers directly into the shared SDK_HEADERS dict. In multi-threaded
+    deployments this could corrupt headers across concurrent requests.
+    """
+    original_headers = dict(SDK_HEADERS)
+    bb = BlueButton(BB2_CONFIG_V2)
+    auth_data = bb.generate_auth_data()
+
+    with requests_mock.Mocker() as mock:
+        mock.post(bb.auth_token_url, json=TOKEN_RESPONSE)
+        bb.get_authorization_token(auth_data, "code-xxx", auth_data.get("state"))
+
+    assert SDK_HEADERS == original_headers
+    assert "content-type" not in SDK_HEADERS
+
+
+def test_sdk_headers_not_mutated_by_token_refresh():
+    """SDK_HEADERS must not be mutated by _do_post during token refresh."""
+    original_headers = dict(SDK_HEADERS)
+    bb = BlueButton(BB2_CONFIG_V1)
+    auth_data = bb.generate_auth_data()
+
+    with requests_mock.Mocker() as mock:
+        mock.post(bb.auth_token_url, json=TOKEN_RESPONSE)
+        auth_token = bb.get_authorization_token(
+            auth_data, "code-xxx", auth_data.get("state")
+        )
+
+    assert SDK_HEADERS == original_headers
+
+    with requests_mock.Mocker() as mock2:
+        mock2.post(bb.auth_token_url, json=REFRESH_TOKEN_RESPONSE)
+        bb.refresh_auth_token(auth_token)
+
+    assert SDK_HEADERS == original_headers
+    assert "content-type" not in SDK_HEADERS
