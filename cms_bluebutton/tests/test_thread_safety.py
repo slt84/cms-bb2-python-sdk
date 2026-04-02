@@ -110,10 +110,10 @@ class TestSDKHeadersThreadSafety(unittest.TestCase):
         self.assertEqual(len(errors), 0, "Unexpected errors: {}".format(errors))
 
         # Each thread must have used its own token
-        if "thread_a" in captured_headers:
-            self.assertIn("token_tenant_a", captured_headers["thread_a"])
-        if "thread_b" in captured_headers:
-            self.assertIn("token_tenant_b", captured_headers["thread_b"])
+        self.assertIn("thread_a", captured_headers, "thread_a headers were not captured")
+        self.assertIn("token_tenant_a", captured_headers["thread_a"])
+        self.assertIn("thread_b", captured_headers, "thread_b headers were not captured")
+        self.assertIn("token_tenant_b", captured_headers["thread_b"])
 
         # SDK_HEADERS must remain clean
         self.assertNotIn("Authorization", SDK_HEADERS)
